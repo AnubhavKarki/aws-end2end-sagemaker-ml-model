@@ -11,3 +11,6 @@ __pycache__/
 models/
 artifacts/
 data/
+datasets/
+snippets/
+venv/
