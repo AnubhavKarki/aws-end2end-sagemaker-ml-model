@@ -1,0 +1,1083 @@
+================================================================================
+                    AWS SAGEMAKER END-TO-END ML MODEL DEPLOYMENT
+                    Multi-Class Text Classification Project
+================================================================================
+
+PROJECT OVERVIEW
+================
+
+This project demonstrates a complete end-to-end machine learning workflow for 
+deploying a multi-class text classification model on AWS SageMaker. The project 
+uses DistilBERT (a lightweight version of BERT) to classify news articles into 
+four categories: Business, Science/Technology, Entertainment, and Health.
+
+The project is organized into four distinct phases:
+  - Phase 1: Exploratory Data Analysis (EDA)
+  - Phase 2: Model Training using Hugging Face Transformers
+  - Phase 3: Model Deployment on AWS SageMaker
+  - Phase 4: Lambda Function Integration and Load Testing
+
+ARCHITECTURE
+============
+
+The deployment architecture follows this flow:
+  User → API Gateway → Lambda Function → SageMaker Endpoint → DistilBERT Model
+
+All services are hosted within the AWS Cloud environment, providing a scalable 
+and serverless solution for text classification.
+
+PROJECT STRUCTURE
+=================
+
+aws-end2end-sageMaker-ml-model-deployment/
+│
+├── datasets/                          # Dataset directory
+│   ├── news+aggregator/              # News aggregator dataset folder
+│   │   └── newsCorpora.csv          # Main dataset file (tab-delimited)
+│   └── readme.txt                    # Dataset documentation
+│
+├── model/                            # Trained model artifacts
+│   ├── pytorch_distilbert_news.bin  # Trained model weights
+│   └── vocab_distilbert_news.bin    # Tokenizer vocabulary
+│
+├── phase-1/                          # Phase 1: Exploratory Data Analysis
+│   └── eda_multi-class-text-classification.py
+│
+├── phase-2/                          # Phase 2: Model Training
+│   ├── hf_training.py               # SageMaker training script
+│   └── script.py                    # Model architecture and training logic
+│
+├── phase-3/                          # Phase 3: Model Deployment
+│   ├── deployment.py                # SageMaker endpoint deployment script
+│   ├── inference.py                 # Inference handler for SageMaker
+│   ├── modelTest.py                 # Script to test deployed endpoint
+│   └── Deployment.png               # Architecture diagram
+│
+├── phase-4/                          # Phase 4: Lambda & Load Testing
+│   ├── lambdaFunc/
+│   │   └── lambdaFunc.py            # AWS Lambda function code
+│   ├── load-testing/
+│   │   └── load_test.py             # Load testing script
+│   └── test_inputs/                 # Test data files
+│       ├── test_data_1.json
+│       ├── test_data_2.json
+│       ├── test_data_3.json
+│       ├── test_data_4.json
+│       ├── inputs.tar.gz
+│       └── test_inputs.tar.gz
+│
+├── snippets/                         # Code snippets and examples
+│   └── tokenization_example.py      # Tokenization demonstration
+│
+├── requirements.txt                  # Python dependencies
+├── README.txt                        # This file
+└── venv/                            # Python virtual environment (not tracked)
+
+DATASET INFORMATION
+===================
+
+Dataset Name: News Aggregator Dataset
+Source: UCI Machine Learning Repository
+URL: https://archive.ics.uci.edu/dataset/294/news+aggregator
+
+Dataset Description:
+  - Total Records: 422,937 news pages
+  - Format: Tab-delimited CSV (UTF-8 encoding)
+  - Collection Period: March 10 to August 10, 2014
+  - Categories:
+      * Business (b): 152,746 articles
+      * Science & Technology (t): 108,465 articles
+      * Entertainment (e): 115,920 articles
+      * Health (m): 45,615 articles
+
+Dataset Schema:
+  - ID: Numeric identifier
+  - TITLE: News article title (used for classification)
+  - URL: Web page URL
+  - PUBLISHER: Publisher name
+  - CATEGORY: News category (b, t, e, m)
+  - STORY: Alphanumeric cluster ID
+  - HOSTNAME: URL hostname
+  - TIMESTAMP: Publication timestamp (milliseconds since epoch)
+
+For detailed dataset information, refer to:
+  - datasets/readme.txt
+  - datasets/news+aggregator/readme.txt
+
+DEPENDENCIES
+============
+
+All required Python packages are listed in requirements.txt. Key dependencies:
+
+Core ML/AI Libraries:
+  - torch==2.6.0                    # PyTorch deep learning framework
+  - transformers==4.51.3            # Hugging Face transformers library
+  - tokenizers==0.21.4              # Fast tokenization library
+  - safetensors==0.7.0              # Safe tensor serialization
+
+AWS Services:
+  - sagemaker==2.255.0              # AWS SageMaker SDK
+  - sagemaker-core==1.0.72          # SageMaker core utilities
+  - boto3==1.42.22                  # AWS SDK for Python
+  - botocore==1.42.24               # Low-level AWS service client
+
+Data Processing:
+  - pandas==2.3.3                   # Data manipulation and analysis
+  - numpy==2.4.0                    # Numerical computing
+  - s3fs==2025.12.0                 # S3 filesystem interface
+
+Visualization:
+  - matplotlib==3.10.8              # Plotting library
+  - seaborn==0.13.2                 # Statistical visualization
+
+API/Web:
+  - fastapi==0.128.0                # Modern web framework
+  - uvicorn==0.40.0                 # ASGI server
+  - starlette==0.50.0               # Web framework (FastAPI dependency)
+
+Other Utilities:
+  - huggingface-hub==0.36.0         # Hugging Face model hub
+  - tqdm==4.67.1                    # Progress bars
+  - requests==2.32.5                # HTTP library
+
+Installation:
+  pip install -r requirements.txt
+
+PHASE 1: EXPLORATORY DATA ANALYSIS (EDA)
+========================================
+
+File: phase-1/eda_multi-class-text-classification.py
+
+Purpose:
+  This script performs exploratory data analysis on the news classification 
+  dataset. It loads data from S3, performs data preprocessing, and creates 
+  visualizations to understand the distribution of news categories.
+
+Key Functionality:
+  1. Data Loading:
+     - Reads newsCorpora.csv from S3 bucket
+     - Uses pandas to load tab-delimited data
+     - S3 Path: s3://hf-multiclass-text-classification-bucket-ak/training_data/newsCorpora.csv
+
+  2. Data Preprocessing:
+     - Extracts TITLE and CATEGORY columns
+     - Maps category codes to readable names:
+         'b' → 'business'
+         't' → 'technology'
+         'e' → 'entertainment'
+         'm' → 'health'
+
+  3. Utility Functions:
+     - get_random_title_by_category(): Randomly samples a title from a specific category
+       Parameters:
+         - df_work: DataFrame containing news data
+         - category: Target category ('business', 'technology', 'entertainment', 'health')
+       Returns: Random title string or None if category not found
+
+  4. Visualizations:
+     - Bar Chart: Distribution of categories using seaborn countplot
+     - Pie Chart: Percentage distribution of categories
+
+Important Notes:
+  - This phase does NOT create any AWS endpoints
+  - No model training or deployment occurs in this phase
+  - Data is read directly from S3 (not EFS)
+  - Visualizations help understand class distribution before training
+
+Usage:
+  python phase-1/eda_multi-class-text-classification.py
+
+PHASE 2: MODEL TRAINING
+=======================
+
+Files:
+  - phase-2/hf_training.py: Main training orchestration script
+  - phase-2/script.py: Model architecture and training logic
+
+PHASE 2A: Training Orchestration (hf_training.py)
+-------------------------------------------------
+
+Purpose:
+  Configures and launches a SageMaker training job using Hugging Face 
+  estimator. This script sets up the training environment, hyperparameters, 
+  and initiates the training process on AWS infrastructure.
+
+Key Components:
+
+  1. Environment Configuration:
+     - AWS_ROLE_ARN: IAM role for SageMaker (from environment variable)
+     - S3_BUCKET: S3 bucket name (from environment variable)
+     - AWS_REGION: AWS region (from environment variable)
+     - Note: get_execution_role() only works in SageMaker Studio, not local VS Code
+
+  2. HuggingFace Estimator Configuration:
+     - entry_point: 'script.py' (training script)
+     - source_dir: './' (current directory)
+     - instance_count: 1
+     - instance_type: 'ml.p3.2xlarge' (GPU instance for training)
+     - transformers_version: '4.56.2'
+     - pytorch_version: '2.8.0'
+     - py_version: 'py312'
+     - output_path: S3 path for model artifacts
+     - enable_sagemaker_metrics: True (for CloudWatch metrics)
+
+  3. Hyperparameters:
+     - epochs: 2
+     - train_batch_size: 4
+     - valid_batch_size: 2
+     - learning_rate: 0.001 (Note: duplicate key, last value used)
+
+  4. Environment Variables:
+     - S3_BUCKET: Bucket name for data access
+     - AWS_ROLE_ARN: IAM role ARN (NOTE: Replace with your own)
+     - AWS_REGION: AWS region (ap-southeast-2)
+
+Important Notes:
+  - Training incurs AWS charges (ml.p3.2xlarge is a GPU instance)
+  - Ensure IAM role has proper permissions for S3 and SageMaker
+  - Model artifacts are saved to S3 output path
+  - Training job name is auto-generated by SageMaker
+
+Usage:
+  export AWS_ROLE_ARN="arn:aws:iam::123456789012:role/YourSageMakerRole"
+  export S3_BUCKET="hf-multiclass-text-classification-bucket-ak"
+  export AWS_REGION="ap-southeast-2"
+  python phase-2/hf_training.py
+
+PHASE 2B: Model Architecture & Training Logic (script.py)
+----------------------------------------------------------
+
+Purpose:
+  Defines the DistilBERT-based classification model architecture and implements 
+  the complete training pipeline including data loading, model training, and 
+  model saving.
+
+Model Architecture: DistilBertClass
+  - Base Model: DistilBERT (distilbert-base-uncased)
+    * Lightweight version of BERT (60% smaller, 60% faster)
+    * Hidden dimension: 768
+    * Vocabulary size: 30,522 (uncased)
+  
+  - Architecture Layers:
+    1. DistilBERT Encoder (self.l1)
+       - Input: Token IDs and attention masks
+       - Output: Hidden states (batch, seq_len, 768)
+    
+    2. Pooling Layer
+       - Extracts [CLS] token hidden state (first token)
+       - Shape: (batch, 768)
+       - [CLS] token aggregates global sequence information
+    
+    3. Pre-classifier (self.pre_classifier)
+       - Linear layer: 768 → 768
+       - Purpose: Feature transformation before classification
+    
+    4. Activation: ReLU
+       - Non-linear activation function
+    
+    5. Dropout (self.dropout)
+       - Dropout rate: 0.3 (30% neurons randomly disabled)
+       - Prevents overfitting during training
+    
+    6. Classifier (self.classifier)
+       - Linear layer: 768 → 4
+       - Output: Logits for 4 categories
+
+Key Functions:
+
+  1. Data Processing:
+     - Reads data from S3: s3://{S3_BUCKET}/training_data/newsCorpora.csv
+     - Category mapping:
+         'e' → 'entertainment'
+         'b' → 'business'
+         't' → 'science'
+         'm' → 'health'
+     - Samples 5% of data for testing setup (cost-saving measure)
+     - Categorical encoding: Maps category names to integers (0-3)
+
+  2. NewsDataset Class (PyTorch Dataset):
+     - Inherits from torch.utils.data.Dataset
+     - Tokenization using DistilBertTokenizer
+     - Max sequence length: 512 tokens
+     - Features:
+         * input_ids: Tokenized text as integer IDs
+         * attention_mask: Mask indicating real tokens vs padding
+         * targets: Encoded category labels
+     - Methods:
+         * __init__(): Initializes dataset with tokenizer and max_len
+         * __getitem__(): Returns tokenized sample for given index
+         * __len__(): Returns dataset size
+
+  3. Model Training:
+     - Device: CUDA (GPU) if available, else CPU
+     - Optimizer: Adam (learning rate: 1e-05)
+     - Loss Function: CrossEntropyLoss (multi-class classification)
+     - Batch Sizes:
+         * Training: 4
+         * Validation: 2
+     - Training Loop:
+         * Forward pass: Compute predictions
+         * Loss calculation: Compare predictions with true labels
+         * Backward pass: Compute gradients
+         * Optimizer step: Update model parameters
+     - Progress Logging:
+         * Training: Every 5000 steps
+         * Validation: Every 1000 steps
+         * Metrics: Loss and accuracy per epoch
+
+  4. Model Validation:
+     - torch.no_grad(): Disables gradient computation (memory efficient)
+     - Calculates validation loss and accuracy
+     - Model set to eval() mode (disables dropout, batch norm updates)
+
+  5. Model Saving:
+     - Model weights: pytorch_distilbert_news.bin
+     - Tokenizer vocabulary: vocab_distilbert_news.bin
+     - Saved to: SM_MODEL_DIR (SageMaker model directory, uploaded to S3)
+
+Command-Line Arguments:
+  --epochs: Number of training epochs (default: 10)
+  --train_batch_size: Training batch size (default: 4)
+  --valid_batch_size: Validation batch size (default: 2)
+  --learning_rate: Learning rate (default: 1e-05)
+
+Important Notes:
+  - Always test with small data sample first (5% used here)
+  - Incorrect setup can waste thousands of dollars in training costs
+  - Model must save to S3; verify setup before full training
+  - Gradient accumulation: optimizer.zero_grad() required before each backward pass
+  - [CLS] token represents entire sequence for classification
+
+Usage:
+  This script is called automatically by SageMaker when hf_training.py is executed.
+  It can also be run locally for testing (with appropriate data paths).
+
+PHASE 3: MODEL DEPLOYMENT
+=========================
+
+Files:
+  - phase-3/deployment.py: Deploys model to SageMaker endpoint
+  - phase-3/inference.py: Inference handler for SageMaker endpoint
+  - phase-3/modelTest.py: Tests the deployed endpoint
+
+PHASE 3A: Deployment Script (deployment.py)
+---------------------------------------------
+
+Purpose:
+  Creates a SageMaker endpoint by deploying the trained model. This script 
+  packages the model, inference code, and dependencies into a deployable 
+  container.
+
+Key Components:
+
+  1. Model Configuration:
+     - model_data: S3 path to trained model artifacts
+       Example: s3://hf-multiclass-text-classification-bucket-ak/output/
+                huggingface-pytorch-training-2026-01-07-11-05-30-300/output/model.tar.gz
+     - transformers_version: "4.6.1"
+     - pytorch_version: "1.8.1"
+     - py_version: "py36"
+     - entry_point: "inference.py" (inference handler script)
+     - role: IAM role for SageMaker (from AWS_ROLE_ARN environment variable)
+
+  2. Deployment Configuration:
+     - initial_instance_count: 1
+     - instance_type: "ml.m5.xlarge" (CPU instance for inference)
+     - endpoint_name: "hf-multiclass-text-classification-endpoint-ak-v2-1"
+     - model_name: "model-for-deployment-ak-v2-1"
+
+Important Notes:
+  - Model S3 path must point to the actual training output location
+  - Instance type affects cost and performance
+  - Endpoint name must be unique in your AWS account
+  - Deployment takes several minutes to complete
+  - Endpoint incurs charges while running (even when idle)
+
+Usage:
+  export AWS_ROLE_ARN="arn:aws:iam::123456789012:role/YourSageMakerRole"
+  python phase-3/deployment.py
+
+PHASE 3B: Inference Handler (inference.py)
+-------------------------------------------
+
+Purpose:
+  Defines the SageMaker inference pipeline. This script implements the 
+  required SageMaker inference functions that handle model loading, input 
+  processing, prediction, and output formatting.
+
+SageMaker Inference Functions:
+
+  1. model_fn(model_dir):
+     Purpose: Loads the trained model for inference
+     Parameters:
+       - model_dir: Directory containing model artifacts (from S3)
+     Process:
+       - Creates DistilBertClass model instance
+       - Loads trained weights from pytorch_distilbert_news.bin
+       - Maps model to CPU (for inference, GPU optional)
+     Returns: Loaded model object
+     Called: Once when endpoint starts (model is cached in memory)
+
+  2. input_fn(request_body, request_content_type):
+     Purpose: Parses and preprocesses incoming request data
+     Parameters:
+       - request_body: Raw request body (bytes or string)
+       - request_content_type: MIME type of request (e.g., 'application/json')
+     Process:
+       - Parses JSON request body
+       - Extracts 'inputs' field containing the text to classify
+     Returns: Input sentence (string)
+     Supported Content Types: 'application/json'
+     Raises: ValueError if unsupported content type
+
+  3. predict_fn(input_data, model):
+     Purpose: Performs inference on preprocessed input
+     Parameters:
+       - input_data: Preprocessed input from input_fn (sentence string)
+       - model: Loaded model from model_fn
+     Process:
+       - Tokenizes input text using DistilBertTokenizer
+       - Converts to PyTorch tensors
+       - Runs model forward pass (model.eval() mode)
+       - Computes class probabilities using softmax
+       - Maps predicted class index to label name
+     Returns: Dictionary with:
+       - predicted_label: Category name (Business, Science, Entertainment, Health)
+       - probabilities: List of probabilities for all 4 classes
+     Class Names: ["Business", "Science", "Entertainment", "Health"]
+     Note: torch.no_grad() used for efficiency (no gradient computation)
+
+  4. output_fn(prediction, response_content_type):
+     Purpose: Formats prediction for HTTP response
+     Parameters:
+       - prediction: Output from predict_fn
+       - response_content_type: Desired response MIME type
+     Process:
+       - Converts prediction dictionary to JSON string
+     Returns: Tuple (JSON string, content_type)
+     Supported Content Types: 'application/json'
+     Raises: ValueError if unsupported content type
+
+Model Architecture (Same as Training):
+  - DistilBERT base model (distilbert-base-uncased)
+  - Pre-classifier: Linear(768, 768)
+  - Dropout: 0.3
+  - Classifier: Linear(768, 4)
+  - Max sequence length: 512 tokens
+
+Important Notes:
+  - Model architecture must match training architecture exactly
+  - Model weights file name must match: pytorch_distilbert_news.bin
+  - Tokenizer is loaded fresh for each prediction (can be optimized)
+  - Device selection: Uses CUDA if available, else CPU
+  - Softmax converts logits to probabilities (sum to 1.0)
+
+Request Format:
+  {
+    "inputs": "Your news headline text here"
+  }
+
+Response Format:
+  {
+    "predicted_label": "Business",
+    "probabilities": [[0.1, 0.8, 0.05, 0.05]]
+  }
+
+Usage:
+  This script is automatically used by SageMaker when endpoint receives requests.
+  It is packaged with the model during deployment.
+
+PHASE 3C: Model Testing (modelTest.py)
+---------------------------------------
+
+Purpose:
+  Tests the deployed SageMaker endpoint by sending a sample prediction request 
+  and displaying the response.
+
+Key Components:
+
+  1. Endpoint Connection:
+     - endpoint_name: "hf-multiclass-text-classification-endpoint-ak-v2-1"
+     - Uses HuggingFacePredictor for easy interaction
+
+  2. Test Prediction:
+     - Input: "New major blackhole discovered in the universe."
+     - Expected: Science/Technology category
+
+  3. Response Display:
+     - Prints full response including predicted label and probabilities
+
+Usage:
+  python phase-3/modelTest.py
+
+Expected Output:
+  {
+    'predicted_label': 'Science',
+    'probabilities': [[...]]
+  }
+
+PHASE 4: LAMBDA FUNCTION & LOAD TESTING
+========================================
+
+Files:
+  - phase-4/lambdaFunc/lambdaFunc.py: AWS Lambda function code
+  - phase-4/load-testing/load_test.py: Load testing utilities
+  - phase-4/test_inputs/: Test data files
+
+PHASE 4A: Lambda Function (lambdaFunc/lambdaFunc.py)
+-----------------------------------------------------
+
+Purpose:
+  Creates an AWS Lambda function that acts as an intermediary between API 
+  Gateway and SageMaker endpoint. This enables serverless, scalable access to 
+  the ML model through REST APIs.
+
+Key Components:
+
+  1. Lambda Handler Function:
+     Function: lambda_handler(event, context)
+     Purpose: Main entry point for Lambda function
+     Parameters:
+       - event: API Gateway event containing request data
+       - context: Lambda context (runtime information)
+     
+     Process Flow:
+       1. Parse request body from API Gateway event
+       2. Extract headline from request JSON
+       3. Format payload for SageMaker endpoint
+       4. Invoke SageMaker endpoint using boto3
+       5. Parse and return prediction response
+
+  2. SageMaker Integration:
+     - Client: boto3.client('sagemaker-runtime')
+     - Endpoint: "hf-multiclass-text-classification-endpoint-ak-v2-1"
+     - Content Type: "application/json"
+     - Method: invoke_endpoint()
+
+  3. Request Format:
+     {
+       "body": "{\"query\": {\"headline\": \"Your news headline\"}}"
+     }
+     Note: body is JSON string (double-encoded)
+
+  4. Response Format:
+     {
+       "statusCode": 200,
+       "body": "{\"predicted_label\": \"...\", \"probabilities\": [...]}"
+     }
+
+Important Notes:
+  - Lambda execution timeout: 15 minutes maximum
+  - Function must be efficient to avoid timeout
+  - IAM role must have sagemaker:InvokeEndpoint permission
+  - Code should be pasted into AWS Lambda console
+  - Can be integrated with API Gateway for REST API access
+  - Response body is JSON string (not JSON object)
+
+IAM Permissions Required:
+  - sagemaker-runtime:InvokeEndpoint
+  - (Optional) CloudWatch Logs for logging
+
+Usage:
+  1. Create Lambda function in AWS Console
+  2. Paste code from lambdaFunc.py
+  3. Set IAM role with SageMaker permissions
+  4. Configure API Gateway trigger (optional)
+  5. Test with sample event
+
+PHASE 4B: Load Testing (load-testing/load_test.py)
+---------------------------------------------------
+
+Purpose:
+  Creates test data files for load testing the deployed model. Generates 
+  multiple JSON test files and packages them into tar.gz archives for 
+  batch processing.
+
+Key Components:
+
+  1. Test Data:
+     Sample inputs for different categories:
+       - "Tesla Stock Bounces Back After Earnings" (Business)
+       - "New Treatment for Cancer Discovered" (Health)
+       - "The Penguin is a great show" (Entertainment)
+       - "Eating healthy is important" (Health)
+
+  2. Functions:
+
+     create_json_files(data, dir_name="test_inputs"):
+       Purpose: Creates individual JSON test files
+       Parameters:
+         - data: List of dictionaries with "inputs" key
+         - dir_name: Output directory name
+       Process:
+         - Creates directory if it doesn't exist
+         - Writes each test case to separate JSON file
+         - Files named: test_data_1.json, test_data_2.json, etc.
+       Output: Multiple JSON files in test_inputs/ directory
+
+     create_tar_file(input_dir, output_filename='test_inputs.tar.gz'):
+       Purpose: Packages test files into compressed tar archive
+       Parameters:
+         - input_dir: Directory containing test files
+         - output_filename: Name of output tar.gz file
+       Process:
+         - Creates tar.gz archive
+         - Includes all JSON files (excludes existing tar.gz)
+       Returns: Path to created tar.gz file
+       Raises: ValueError if input directory doesn't exist
+
+  3. Main Function:
+     - Creates test_inputs directory
+     - Generates JSON test files
+     - Packages into tar.gz archive
+
+Generated Files:
+  - test_inputs/test_data_1.json
+  - test_inputs/test_data_2.json
+  - test_inputs/test_data_3.json
+  - test_inputs/test_data_4.json
+  - test_inputs/test_inputs.tar.gz
+  - test_inputs/inputs.tar.gz
+
+Usage:
+  python phase-4/load-testing/load_test.py
+
+PHASE 4C: Test Inputs (test_inputs/)
+-------------------------------------
+
+Purpose:
+  Contains pre-generated test data files for model testing and load testing.
+
+Files:
+  - test_data_1.json: "Tesla Stock Bounces Back After Earnings"
+  - test_data_2.json: "New Treatment for Cancer Discovered"
+  - test_data_3.json: "The Penguin is a great show"
+  - test_data_4.json: "Eating healthy is important"
+  - inputs.tar.gz: Compressed archive of test files
+  - test_inputs.tar.gz: Alternative compressed archive
+
+File Format:
+  Each JSON file contains:
+  {
+    "inputs": "News headline text"
+  }
+
+Usage:
+  These files can be used for:
+  - Manual endpoint testing
+  - Load testing scripts
+  - Batch inference jobs
+  - Integration testing
+
+SNIPPETS: TOKENIZATION EXAMPLE
+===============================
+
+File: snippets/tokenization_example.py
+
+Purpose:
+  Demonstrates how DistilBERT tokenizer works. Shows the tokenization process 
+  and explains key concepts like input_ids, attention_mask, and token_type_ids.
+
+Key Concepts:
+
+  1. Tokenization:
+     - Converts text to integer token IDs
+     - Adds special tokens ([CLS], [SEP])
+     - Handles padding and truncation
+     - Creates attention masks
+
+  2. Tokenizer Output:
+     - input_ids: List of token integer IDs
+     - attention_mask: Binary mask (1 = real token, 0 = padding)
+     - token_type_ids: Segment IDs (all zeros for DistilBERT)
+
+  3. Special Tokens:
+     - [CLS]: Classification token (first token)
+     - [SEP]: Separator token (between sentences)
+     - [PAD]: Padding token (for sequences shorter than max_length)
+
+  4. Parameters:
+     - add_special_tokens: Adds [CLS] and [SEP]
+     - max_length: Maximum sequence length (20 in example)
+     - padding: 'max_length' pads to max_length
+     - truncation: Truncates if longer than max_length
+     - return_token_type_ids: Returns segment IDs
+     - return_attention_mask: Returns attention mask
+
+Important Notes:
+  - DistilBERT is single-sentence model (token_type_ids are all zeros)
+  - BERT uses token_type_ids for sentence pairs (non-zero values)
+  - Attention mask tells model which tokens are real vs padding
+  - Token IDs correspond to vocabulary indices
+
+Usage:
+  python snippets/tokenization_example.py
+
+Expected Output:
+  Input IDs: [101, 1045, 2293, ...]
+  Attention Mask: [1, 1, 1, ...]
+  Token Type IDs: [0, 0, 0, ...]
+
+MODEL ARTIFACTS
+===============
+
+Location: model/
+
+Files:
+  - pytorch_distilbert_news.bin: Trained model weights
+    * Contains state_dict with all model parameters
+    * Size: Varies based on model architecture
+    * Format: PyTorch binary format
+    * Load with: torch.load()
+
+  - vocab_distilbert_news.bin: Tokenizer vocabulary
+    * Contains tokenizer vocabulary mappings
+    * Used for text tokenization
+    * Format: Binary vocabulary file
+    * Load with: DistilBertTokenizer.from_pretrained()
+
+Note: These are local copies. Actual deployed models are stored in S3.
+
+AWS CONFIGURATION
+=================
+
+Required AWS Resources:
+
+  1. S3 Bucket:
+     Name: hf-multiclass-text-classification-bucket-ak
+     Structure:
+       - training_data/newsCorpora.csv (dataset)
+       - output/ (model artifacts from training)
+     Permissions: Read/Write access for SageMaker role
+
+  2. IAM Role:
+     Required Permissions:
+       - AmazonSageMakerFullAccess (or custom policy)
+       - AmazonS3FullAccess (or specific bucket access)
+       - CloudWatch Logs access
+     Trust Relationship: SageMaker service
+
+  3. SageMaker Resources:
+     - Training Job: ml.p3.2xlarge instance
+     - Endpoint: ml.m5.xlarge instance
+     - Endpoint Name: hf-multiclass-text-classification-endpoint-ak-v2-1
+
+  4. Lambda Function (Phase 4):
+     - Runtime: Python 3.x
+     - Timeout: 15 minutes (or less)
+     - Memory: 256 MB (or more if needed)
+     - IAM Role: SageMaker invoke permission
+
+  5. API Gateway (Optional, for Phase 4):
+     - REST API
+     - Integration: Lambda function
+     - Methods: POST (for predictions)
+
+Environment Variables:
+  - AWS_ROLE_ARN: IAM role ARN for SageMaker
+  - S3_BUCKET: S3 bucket name
+  - AWS_REGION: AWS region (e.g., ap-southeast-2)
+
+Cost Considerations:
+  - Training: ml.p3.2xlarge charges per hour (GPU instance)
+  - Endpoint: ml.m5.xlarge charges per hour (even when idle)
+  - S3: Storage and transfer costs
+  - Lambda: Pay per request (if used)
+  - Always delete endpoints when not in use to avoid charges
+
+SETUP INSTRUCTIONS
+==================
+
+Prerequisites:
+  1. AWS Account with appropriate permissions
+  2. Python 3.12 (or compatible version)
+  3. AWS CLI configured with credentials
+  4. S3 bucket created and dataset uploaded
+
+Step-by-Step Setup:
+
+  1. Clone/Download Project:
+     cd aws-end2end-sageMaker-ml-model-deployment
+
+  2. Create Virtual Environment:
+     python -m venv venv
+     source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+  3. Install Dependencies:
+     pip install -r requirements.txt
+
+  4. Configure AWS Credentials:
+     aws configure
+     # Or set environment variables:
+     export AWS_ACCESS_KEY_ID="your-access-key"
+     export AWS_SECRET_ACCESS_KEY="your-secret-key"
+     export AWS_DEFAULT_REGION="ap-southeast-2"
+
+  5. Set Environment Variables:
+     export AWS_ROLE_ARN="arn:aws:iam::123456789012:role/YourSageMakerRole"
+     export S3_BUCKET="hf-multiclass-text-classification-bucket-ak"
+     export AWS_REGION="ap-southeast-2"
+
+  6. Upload Dataset to S3:
+     aws s3 cp datasets/news+aggregator/newsCorpora.csv \
+        s3://hf-multiclass-text-classification-bucket-ak/training_data/
+
+  7. Run Phase 1 (EDA):
+     python phase-1/eda_multi-class-text-classification.py
+
+  8. Run Phase 2 (Training):
+     python phase-2/hf_training.py
+     # Wait for training to complete (check SageMaker console)
+
+  9. Update Deployment Script:
+     Edit phase-3/deployment.py with actual model S3 path from training output
+
+  10. Run Phase 3 (Deployment):
+      python phase-3/deployment.py
+      # Wait for endpoint to be ready (5-10 minutes)
+
+  11. Test Endpoint:
+      python phase-3/modelTest.py
+
+  12. (Optional) Setup Lambda:
+      - Create Lambda function in AWS Console
+      - Paste code from phase-4/lambdaFunc/lambdaFunc.py
+      - Configure IAM role and API Gateway trigger
+
+EXECUTION FLOW
+==============
+
+Complete Workflow:
+
+  1. Data Preparation:
+     Dataset → S3 Bucket → EDA Analysis
+
+  2. Model Training:
+     S3 Data → SageMaker Training Job → Trained Model → S3 Output
+
+  3. Model Deployment:
+     S3 Model Artifacts → SageMaker Model → SageMaker Endpoint
+
+  4. Inference:
+     User Request → API Gateway → Lambda → SageMaker Endpoint → Prediction
+
+  5. Testing:
+     Test Scripts → Endpoint → Validation
+
+TROUBLESHOOTING
+===============
+
+Common Issues and Solutions:
+
+  1. "Role not found" Error:
+     - Verify AWS_ROLE_ARN environment variable
+     - Check IAM role exists and has correct permissions
+     - Ensure role trust relationship includes SageMaker
+
+  2. "S3 Access Denied" Error:
+     - Verify S3 bucket permissions
+     - Check IAM role has S3 read/write access
+     - Verify bucket name matches environment variable
+
+  3. "Model not found" Error:
+     - Check model S3 path in deployment.py
+     - Verify training job completed successfully
+     - Ensure model.tar.gz exists at specified path
+
+  4. "Endpoint creation failed":
+     - Check instance type availability in region
+     - Verify IAM permissions for endpoint creation
+     - Check service quotas/limits
+
+  5. "Timeout" in Lambda:
+     - Increase Lambda timeout
+     - Optimize inference code
+     - Consider using endpoint variant for async inference
+
+  6. "CUDA out of memory":
+     - Reduce batch size
+     - Use smaller model or shorter sequences
+     - Use CPU instance instead of GPU
+
+  7. "Import errors":
+     - Verify all dependencies in requirements.txt installed
+     - Check Python version compatibility
+     - Ensure virtual environment is activated
+
+PERFORMANCE OPTIMIZATION
+========================
+
+Tips for Improving Performance:
+
+  1. Model Optimization:
+     - Use model quantization (INT8)
+     - Implement model pruning
+     - Use TensorRT for faster inference
+
+  2. Endpoint Optimization:
+     - Use endpoint variants for A/B testing
+     - Implement auto-scaling
+     - Use multi-model endpoints for cost savings
+
+  3. Lambda Optimization:
+     - Implement connection pooling
+     - Cache model predictions (if applicable)
+     - Use provisioned concurrency for consistent latency
+
+  4. Data Processing:
+     - Batch multiple requests
+     - Pre-process data before sending to endpoint
+     - Use async inference for non-real-time use cases
+
+SECURITY CONSIDERATIONS
+========================
+
+Best Practices:
+
+  1. IAM:
+     - Use least privilege principle
+     - Create custom IAM policies (not full access)
+     - Rotate credentials regularly
+
+  2. Data:
+     - Encrypt data at rest (S3)
+     - Use HTTPS for data in transit
+     - Implement data access logging
+
+  3. Endpoint:
+     - Use VPC for endpoint isolation
+     - Implement endpoint authentication
+     - Monitor endpoint access logs
+
+  4. Lambda:
+     - Use environment variables for secrets (encrypted)
+     - Implement input validation
+     - Set appropriate timeout and memory limits
+
+MONITORING & LOGGING
+====================
+
+AWS Services for Monitoring:
+
+  1. CloudWatch:
+     - Training job metrics
+     - Endpoint invocation metrics
+     - Lambda execution logs
+     - Custom metrics
+
+  2. SageMaker:
+     - Training job logs
+     - Endpoint logs
+     - Model registry
+
+  3. S3:
+     - Access logs
+     - Inventory reports
+
+Key Metrics to Monitor:
+  - Endpoint latency (p50, p95, p99)
+  - Invocation count
+  - Error rate
+  - Cost per prediction
+  - Model accuracy (if ground truth available)
+
+CLEANUP
+=======
+
+To avoid ongoing charges, delete resources when done:
+
+  1. Delete SageMaker Endpoint:
+     - AWS Console: SageMaker → Endpoints → Delete
+     - Or: predictor.delete_endpoint()
+
+  2. Delete SageMaker Model:
+     - AWS Console: SageMaker → Models → Delete
+
+  3. Delete Training Job:
+     - Jobs are automatically cleaned up (artifacts remain in S3)
+
+  4. Delete S3 Objects (Optional):
+     - Keep model artifacts if you want to redeploy
+     - Delete if no longer needed
+
+  5. Delete Lambda Function (if created):
+     - AWS Console: Lambda → Functions → Delete
+
+  6. Delete API Gateway (if created):
+     - AWS Console: API Gateway → APIs → Delete
+
+IMPORTANT NOTES
+===============
+
+1. Cost Management:
+   - SageMaker endpoints charge per hour, even when idle
+   - Always delete endpoints when not in use
+   - Use spot instances for training to save costs
+   - Monitor AWS billing dashboard regularly
+
+2. Model Versioning:
+   - Keep track of model versions in S3
+   - Use SageMaker Model Registry for production
+   - Tag resources for better organization
+
+3. Data Privacy:
+   - Ensure compliance with data regulations
+   - Don't log sensitive data
+   - Implement data retention policies
+
+4. Testing:
+   - Always test with small datasets first
+   - Validate model performance before deployment
+   - Test endpoint with various inputs
+
+5. Documentation:
+   - Keep this README updated
+   - Document any custom changes
+   - Maintain changelog for model versions
+
+REFERENCES
+==========
+
+1. AWS SageMaker Documentation:
+   https://docs.aws.amazon.com/sagemaker/
+
+2. Hugging Face Transformers:
+   https://huggingface.co/docs/transformers/
+
+3. DistilBERT Paper:
+   https://arxiv.org/abs/1910.01108
+
+4. PyTorch Documentation:
+   https://pytorch.org/docs/
+
+5. UCI News Aggregator Dataset:
+   https://archive.ics.uci.edu/dataset/294/news+aggregator
+
+CONTACT & SUPPORT
+=================
+
+For issues or questions:
+  - Check AWS SageMaker documentation
+  - Review AWS support forums
+  - Consult project maintainers
+
+VERSION HISTORY
+===============
+
+Version 1.0 (Current):
+  - Initial end-to-end deployment pipeline
+  - DistilBERT-based text classification
+  - Four-phase implementation
+  - Lambda integration
+  - Load testing utilities
+
+LICENSE
+=======
+
+This project is for educational purposes. Dataset is from UCI Machine Learning 
+Repository (Public Domain). Code may be subject to respective library licenses.
+
+================================================================================
+                              END OF DOCUMENTATION
+================================================================================
+
