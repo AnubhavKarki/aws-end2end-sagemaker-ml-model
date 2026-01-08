@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pt
+*.bin
+*.zip
+*.tar.gz
+*.onnx
+*.ckpt
+*.pkl
+*.joblib
+models/
+artifacts/
+data/
